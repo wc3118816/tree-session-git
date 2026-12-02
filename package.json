@@ -11,6 +11,12 @@
     "start": "node server.mjs",
     "demo": "node scripts/build-demo.mjs",
     "record-turn": "node scripts/record-turn.mjs",
-    "check": "node --check server.mjs && node --check lib/git.mjs && node --check lib/sessions.mjs && node --check lib/graph.mjs && node --check scripts/build-demo.mjs && node --check scripts/record-turn.mjs && node --check public/app.js && node --check public/grove.js && node --check public/dag.js && node --check public/api.js && node --check public/util.js"
+    "build:exe": "node scripts/build-exe.mjs",
+    "check": "node --check server.mjs && node --check lib/git.mjs && node --check lib/sessions.mjs && node --check lib/graph.mjs && node --check desktop/entry.cjs && node --check scripts/build-demo.mjs && node --check scripts/build-exe.mjs && node --check scripts/record-turn.mjs && node --check public/app.js && node --check public/grove.js && node --check public/dag.js && node --check public/api.js && node --check public/util.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
+    "rcedit": "^5.0.2"
   }
 }

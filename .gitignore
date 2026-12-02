@@ -1,7 +1,11 @@
 node_modules/
+.npm-cache/
+build/
+dist/
+.desktop-data/
 .shots/
-.browser-profile/
-.browser-cdp/
+.sea-test/
+.browser-*/
 demo-test/
 demo-repo/
 *.log

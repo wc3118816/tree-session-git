@@ -35,6 +35,59 @@ AI 参与开发之后，项目的演化不再只由“某个人提交了什么�
 - **零依赖**：Node.js 标准库 + 原生浏览器 API；没有 npm 运行时依赖，没有构建步骤。
 - **默认只监听 127.0.0.1**，并且可以只读启动；写操作全部由服务器端显式接口执行。
 
+## Windows 桌面版（单文件 exe）
+
+![SessionGit 图标](docs/icon-preview.png)
+
+项目可以打包成一个 **免安装单文件 exe**。exe 内置 Node 运行时、前端资源和一套演示仓库，不需要安装 Node.js 或 npm。
+
+### 直接使用
+
+1. 双击 `SessionGit.exe`，等待控制台提示并自动打开浏览器。
+2. 默认打开内置演示仓库；关闭控制台窗口或按 `Ctrl+C` 退出。
+3. 第一次启动会把资源解包到 `%LOCALAPPDATA%\SessionGit\app-<资源版本>`，之后复用。
+
+打开你自己的项目：
+
+- 把项目文件夹直接 **拖到 exe 图标上**；
+- 或在终端运行：
+
+```bat
+SessionGit.exe --repo "D:\code\my-project"
+SessionGit.exe --repo "D:\code\my-project" --read-only --no-open
+```
+
+可用参数与网页版一致：`--repo`、`--sessions`、`--read-only`、`--port`、`--open` / `--no-open`。双击启动时默认使用自动分配的端口。
+
+> 年轮需要本机安装 **Git for Windows** 来读取仓库历史和执行时间机操作；exe 打包了 Node，但不会打包 Git。建议 Git 2.38+。
+>
+> exe 未做代码签名，Windows SmartScreen 可能提示“未知发布者”。选择“更多信息 → 仍要运行”即可。
+
+### 便携模式
+
+在 exe 同目录放一个空文件 `SessionGit.portable`，程序会把解包数据放在 exe 旁边的 `SessionGit-data` 文件夹里，而不是 `%LOCALAPPDATA%`。适合放在 U 盘或移动硬盘使用。
+
+### 自行构建 exe
+
+需要 Node.js 24+、Git 2.38+，并且当前目录已有演示仓库：
+
+```bash
+npm install
+npm run demo
+npm run build:exe
+```
+
+输出：`dist/SessionGit.exe`（约 90 MB）。构建会：
+
+1. 把 `public/` 和完整 `demo-repo/`（含 `.git` 和会话文件）作为 SEA assets 嵌入；
+2. 用 esbuild 打包桌面入口、服务端和历史解析模块；
+3. 给 node.exe 副本写入图标/版本信息；
+4. 用 Node.js SEA 和 postject 注入数据。
+
+构建产物 `dist/`、演示仓库 `demo-repo/` 和 `node_modules/` 都不进入 Git；需要时重新生成/构建即可。
+
+也可以在 GitHub Actions 中手动运行 **Build Windows exe** 工作流，下载 `SessionGit-Windows-x64` artifact。
+
 ## 快速开始
 
 前提：Node.js 20+、Git 2.38+（使用 `git merge-tree --write-tree` 做冲突预检）。

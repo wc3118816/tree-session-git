@@ -1,24 +1,43 @@
 #!/usr/bin/env node
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Repo, GitError } from './lib/git.mjs';
 import { loadSessions } from './lib/sessions.mjs';
 import { buildCommitGraph, attachSessions, buildMeta } from './lib/graph.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.join(__dirname, 'public');
+let moduleDir = process.cwd();
+try {
+  moduleDir = path.dirname(fileURLToPath(import.meta.url));
+} catch {
+  // In a bundled CommonJS/SEA build import.meta.url is not available.
+}
+const PUBLIC_DIR = process.env.SESSION_GIT_PUBLIC
+  ? path.resolve(process.env.SESSION_GIT_PUBLIC)
+  : path.join(moduleDir, 'public');
 const APP_VERSION = '0.1.0';
+const DESKTOP = process.env.SESSION_GIT_DESKTOP === '1';
 
 function parseArgs(argv) {
+  const expanded = [];
+  for (const arg of argv) {
+    const match = /^--(repo|sessions|port|host|max-commits)=(.+)$/.exec(arg);
+    if (match) expanded.push(`--${match[1]}`, match[2]);
+    else expanded.push(arg);
+  }
+  argv = expanded;
+  const envPortRaw = process.env.PORT;
+  const envPort = envPortRaw === undefined || envPortRaw === '' ? 4318 : Number(envPortRaw);
   const options = {
-    repo: process.env.SESSION_GIT_REPO || path.join(__dirname, 'demo-repo'),
+    repo: process.env.SESSION_GIT_REPO || path.join(moduleDir, 'demo-repo'),
     sessions: process.env.SESSION_GIT_SESSIONS || null,
     readOnly: false,
-    port: Number(process.env.PORT) || 4318,
+    port: Number.isFinite(envPort) ? envPort : 4318,
     host: process.env.HOST || '127.0.0.1',
     maxCommits: 2500,
+    open: process.env.SESSION_GIT_OPEN === '1',
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -47,6 +66,12 @@ function parseArgs(argv) {
       case '--max-commits':
         options.maxCommits = Number(next());
         break;
+      case '--open':
+        options.open = true;
+        break;
+      case '--no-open':
+        options.open = false;
+        break;
       case '--help':
       case '-h':
         printHelp();
@@ -58,7 +83,7 @@ function parseArgs(argv) {
         }
     }
   }
-  if (!Number.isFinite(options.port) || options.port <= 0 || options.port > 65535) {
+  if (!Number.isFinite(options.port) || options.port < 0 || options.port > 65535) {
     throw new Error('端口不合法');
   }
   if (!Number.isFinite(options.maxCommits) || options.maxCommits < 50) {
@@ -77,9 +102,11 @@ function printHelp() {
   --repo <path>          要打开的 git 仓库（默认 ./demo-repo）
   --sessions <path>      对话元数据 JSON（默认 <repo>/.sessiongit/sessions.json）
   --read-only            只读模式：禁用一切 git 写操作
-  --port <number>        HTTP 端口（默认 4318）
+  --port <number>        HTTP 端口（默认 4318；0 表示自动选择）
   --host <host>          监听地址（默认 127.0.0.1）
   --max-commits <n>      最多载入的提交数（默认 2500）
+  --open                 启动后打开默认浏览器
+  --no-open              不打开浏览器
   -h, --help             显示帮助
 `);
 }
@@ -145,20 +172,21 @@ const MIME = {
 
 const options = parseArgs(process.argv.slice(2));
 
-let repo;
-try {
+let repo = null;
+
+async function initRepo() {
   const probe = new Repo(options.repo);
-  const root = await probe.verify();
+  let root;
+  try {
+    root = await probe.verify();
+  } catch (error) {
+    throw new Error(`无法打开仓库：${error.message}`);
+  }
   if (!root) {
-    console.error(`\n✖ ${path.resolve(options.repo)} 不是一个 git 仓库。`);
-    console.error('  先运行 `npm run demo` 生成演示仓库，或用 --repo 指向一个 git 仓库。\n');
-    process.exit(1);
+    throw new Error(`${path.resolve(options.repo)} 不是一个 git 仓库。先运行 npm run demo 生成演示仓库，或用 --repo 指向一个 git 仓库。`);
   }
   repo = new Repo(root, { maxCommits: options.maxCommits });
   repo.dir = root;
-} catch (error) {
-  console.error(`\n✖ 无法打开仓库：${error.message}\n`);
-  process.exit(1);
 }
 
 let sessionsCache = null;
@@ -607,24 +635,64 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-server.listen(options.port, options.host, async () => {
-  console.log('');
-  console.log(`  ◉ 年轮 SessionGit v${APP_VERSION}`);
-  console.log(`  ─────────────────────────────────────────────`);
-  console.log(`  仓库    ${repo.dir}`);
-  console.log(`  对话    ${options.sessions || path.join(repo.dir, '.sessiongit', 'sessions.json')}`);
-  console.log(`  模式    ${options.readOnly ? '只读' : '可写（时间机操作已启用）'}`);
-  console.log(`  地址    http://${options.host}:${options.port}`);
-  console.log('');
+function openBrowser(url) {
   try {
-    const warm = await buildState();
-    console.log(`  ✓ 已载入 ${warm.meta.commitCount} 个提交 / ${warm.meta.sessionCount} 段对话 / ${warm.meta.fileCount} 个文件`);
-    if (warm.warnings.length) {
-      for (const warning of warm.warnings.slice(0, 5)) console.log(`  ! ${warning}`);
-    }
-    console.log('');
+    const child = process.platform === 'win32'
+      ? spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true })
+      : spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' });
+    child.on('error', (error) => console.warn(`  ! 无法自动打开浏览器：${error.message}`));
+    child.unref();
   } catch (error) {
-    console.error(`  ! 初次读取仓库失败：${error.message}`);
+    console.warn(`  ! 无法自动打开浏览器：${error.message}`);
+  }
+}
+
+async function start() {
+  await initRepo();
+  server.listen(options.port, options.host, async () => {
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : options.port;
+    const urlHost = options.host === '0.0.0.0' || options.host === '::' ? '127.0.0.1' : options.host;
+    const formattedHost = urlHost.includes(':') ? `[${urlHost}]` : urlHost;
+    const url = `http://${formattedHost}:${port}`;
+
+    console.log('');
+    console.log(`  ◉ 年轮 SessionGit v${APP_VERSION}${DESKTOP ? ' · 桌面版' : ''}`);
+    console.log('  ─────────────────────────────────────────────');
+    console.log(`  仓库    ${repo.dir}`);
+    console.log(`  对话    ${options.sessions || path.join(repo.dir, '.sessiongit', 'sessions.json')}`);
+    console.log(`  模式    ${options.readOnly ? '只读' : '可写（时间机操作已启用）'}`);
+    console.log(`  地址    ${url}`);
+    if (DESKTOP) console.log('  退出    关闭此窗口，或按 Ctrl+C');
+    console.log('');
+
+    try {
+      const warm = await buildState();
+      console.log(`  ✓ 已载入 ${warm.meta.commitCount} 个提交 / ${warm.meta.sessionCount} 段对话 / ${warm.meta.fileCount} 个文件`);
+      if (warm.warnings.length) {
+        for (const warning of warm.warnings.slice(0, 5)) console.log(`  ! ${warning}`);
+      }
+      console.log('');
+    } catch (error) {
+      console.error(`  ! 初次读取仓库失败：${error.message}`);
+    }
+
+    if (options.open) {
+      openBrowser(url);
+      console.log('  ↗ 已请求打开默认浏览器。');
+      console.log('');
+    }
+  });
+}
+
+start().catch((error) => {
+  console.error(`\n  ✖ ${error.message}\n`);
+  if (DESKTOP && process.stdin.isTTY) {
+    console.error('  按 Enter 退出…');
+    process.stdin.resume();
+    process.stdin.once('data', () => process.exit(1));
+  } else {
+    process.exit(1);
   }
 });
 
