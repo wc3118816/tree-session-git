@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#05080f" />
+  <title>年轮 SessionGit · 对话驱动的项目时光机</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='20' fill='none' stroke='%2343e6c6' stroke-width='2.5'/%3E%3Ccircle cx='25.5' cy='23' r='13' fill='none' stroke='%2343e6c6' stroke-width='2' opacity='.7'/%3E%3Ccircle cx='23' cy='25' r='6' fill='%2343e6c6'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13"/></symbol>
+    <symbol id="i-step-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6M7 5v14"/></symbol>
+    <symbol id="i-step-forward" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6M17 5v14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.4 6.2M20 4v7h-7"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 7.2v9.6M18 11.2c0 3.6-4.5 3.9-9.2 5.1"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 9l5 5 5-5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.5 15.5L20 20"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.4c0 4-3.8 7-8.5 7-1 0-2-.1-2.9-.4L4 20l1.3-3.7A6.6 6.6 0 0 1 3 11.4c0-4 3.8-7 8.5-7s8.5 3 8.5 7z"/></symbol>
+    <symbol id="i-diff" viewBox="0 0 24 24"><path d="M6 3.8h8.5L19 8.3v11.9H6z"/><path d="M14 3.8v5h5M9 13h6M9 16.3h4"/></symbol>
+    <symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 3v5M12 8H6.5v4M12 8h5.5v4M12 8v9"/><rect x="4.5" y="12" width="4" height="4" rx="1"/><rect x="15.5" y="12" width="4" height="4" rx="1"/><rect x="9.5" y="17" width="5" height="4" rx="1"/></symbol>
+    <symbol id="i-clock-machine" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4v5l3.4 2M4 5v5h5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 5H6.5A1.5 1.5 0 0 0 5 6.5V16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.4a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.2.9-1.2 1.8M12 16.8v.1"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M19.5 10A8 8 0 1 0 20 14M20 4v6h-6"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 4l3 3-3 3M7 20l-3-3 3-3M20 7H8a4 4 0 0 0-4 4v1M4 17h12a4 4 0 0 0 4-4v-1"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 4L2.9 20h18.2z"/><path d="M12 9v5M12 17v.1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L20 6.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5h6l2 2.2h9v10.8h-17z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.4"/><path d="M5.5 20c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M5.2 14a7.2 7.2 0 1 0 1.4-6.4L4 10"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><circle cx="7" cy="5" r="2.2"/><circle cx="7" cy="19" r="2.2"/><circle cx="17" cy="12" r="2.2"/><path d="M7 7.2v9.6M9.2 6.2c6.2 0 5.6 3.2 5.8 3.9"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-rings" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="20.5" />
+          <circle cx="25.4" cy="23" r="13.6" />
+          <circle cx="23.2" cy="25.2" r="7.1" />
+          <circle class="brand-core" cx="23.2" cy="25.2" r="2.6" />
+        </svg>
+        <div class="brand-copy">
+          <h1>年轮 <span>SessionGit</span></h1>
+          <p>对话 · 提交 · 时光机</p>
+        </div>
+      </div>
+
+      <div class="repo-meta" title="当前仓库">
+        <span class="repo-pulse" id="repoDot"></span>
+        <div class="repo-text">
+          <strong id="repoName">载入中…</strong>
+          <span id="repoPath">—</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn mobile-only" id="sessionsToggle" title="对话时间线">
+          <svg class="icon"><use href="#i-chat" /></svg>
+        </button>
+        <span class="badge warning hidden" id="readOnlyBadge">只读模式</span>
+        <div class="branch-picker" id="branchPicker">
+          <button class="branch-button" id="branchButton" type="button" aria-haspopup="menu" aria-expanded="false">
+            <svg class="icon"><use href="#i-branch" /></svg>
+            <span id="branchLabel">—</span>
+            <svg class="icon chevron"><use href="#i-chevron" /></svg>
+          </button>
+          <div class="branch-menu hidden" id="branchMenu" role="menu"></div>
+        </div>
+        <button class="icon-btn" id="refreshBtn" title="重新读取仓库">
+          <svg class="icon"><use href="#i-refresh" /></svg>
+        </button>
+        <button class="icon-btn" id="helpBtn" title="使用说明 (?)">
+          <svg class="icon"><use href="#i-help" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="panel sessions-panel" id="sessionsPanel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">CONVERSATIONS</p>
+            <h2>对话时间线</h2>
+          </div>
+          <span class="panel-count" id="sessionCount">—</span>
+        </div>
+        <div class="sessions-tools">
+          <label class="search-field">
+            <svg class="icon"><use href="#i-search" /></svg>
+            <input id="sessionSearch" type="search" placeholder="搜索对话、文件或提交…" autocomplete="off" spellcheck="false" />
+          </label>
+          <button class="chip-btn is-active" id="followBtn" title="播放时自动定位到当前对话">跟随</button>
+        </div>
+        <p class="sessions-note" id="sessionsNote">人类与 AI 的每一轮对话，都对应一个提交节点。</p>
+        <div class="sessions-scroll" id="sessionsScroll">
+          <div class="sessions-list" id="sessionsList"></div>
+          <div class="empty-state hidden" id="sessionsEmpty">
+            <p>没有匹配的对话</p>
+            <span>换一个关键词试试，或清空搜索。</span>
+          </div>
+        </div>
+        <div class="sessions-foot">
+          <span>点击某轮对话可跳转</span>
+          <span id="sessionsMeta"></span>
+        </div>
+      </aside>
+
+      <section class="center-stage">
+        <section class="panel grove-panel">
+          <div class="grove-head">
+            <div class="grove-title">
+              <p class="eyebrow">GROVE · 项目年轮</p>
+              <h2>每一次对话，都长出一圈年轮</h2>
+            </div>
+            <div class="grove-head-right">
+              <div class="stats-row">
+                <span><b id="statCommits">0</b> 提交</span>
+                <span><b id="statFiles">0</b> 文件</span>
+                <span><b id="statTurns">0</b> 轮对话</span>
+              </div>
+              <div class="segmented" id="viewToggle">
+                <button type="button" data-view="all" class="is-active">全部历史</button>
+                <button type="button" data-view="current">当前分支</button>
+              </div>
+              <button class="icon-btn is-active" id="rotateBtn" title="自动旋转">
+                <svg class="icon"><use href="#i-rotate" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="grove-stage" id="groveStage">
+            <canvas id="groveCanvas"></canvas>
+            <div class="grove-legend" aria-hidden="true">
+              <span><i class="dot ai"></i>AI 协作</span>
+              <span><i class="dot human"></i>人类提交</span>
+              <span><i class="dot merge"></i>合并节点</span>
+              <span><i class="ring"></i>对话轮次</span>
+            </div>
+            <div class="grove-bubble hidden" id="groveBubble"></div>
+            <div class="grove-status" id="groveFooter"></div>
+            <div class="grove-empty hidden" id="groveEmpty">
+              <p>这个仓库还没有提交</p>
+              <span>创建第一个提交后，年轮会从这里开始生长。</span>
+            </div>
+            <div class="grove-hint" id="groveHint">滚轮缩放 · 拖动旋转 · 双击复位 · 点击叶子查看文件</div>
+            <div class="grove-tooltip hidden" id="groveTooltip"></div>
+          </div>
+        </section>
+
+        <section class="panel transport">
+          <div class="transport-row">
+            <div class="transport-buttons">
+              <button class="round-btn" id="stepBackBtn" title="上一个节点 (←)">
+                <svg class="icon"><use href="#i-step-back" /></svg>
+              </button>
+              <button class="round-btn primary" id="playBtn" title="播放 / 暂停 (空格)">
+                <svg class="icon"><use id="playIconUse" href="#i-pause" /></svg>
+              </button>
+              <button class="round-btn" id="stepFwdBtn" title="下一个节点 (→)">
+                <svg class="icon"><use href="#i-step-forward" /></svg>
+              </button>
+            </div>
+            <div class="now">
+              <div class="now-kicker">
+                <span id="nowIndex">#01</span>
+                <i class="now-dot"></i>
+                <span id="nowTime">—</span>
+                <i class="now-dot"></i>
+                <span id="nowRefs">—</span>
+              </div>
+              <strong id="nowSubject">载入中…</strong>
+              <span id="nowMeta">—</span>
+            </div>
+            <div class="transport-side">
+              <div class="speed">
+                <span>速度</span>
+                <div class="segmented compact" id="speedGroup">
+                  <button type="button" data-speed="0.5">0.5×</button>
+                  <button type="button" data-speed="1" class="is-active">1×</button>
+                  <button type="button" data-speed="2">2×</button>
+                  <button type="button" data-speed="4">4×</button>
+                </div>
+              </div>
+              <button class="icon-btn is-active" id="loopBtn" title="循环播放">
+                <svg class="icon"><use href="#i-loop" /></svg>
+              </button>
+            </div>
+          </div>
+          <div class="scrubber-row">
+            <div class="scrubber-rail">
+              <div class="scrubber-ticks" id="scrubTicks"></div>
+              <input id="scrubber" type="range" min="0" max="1" step="0.001" value="0" aria-label="时间线" />
+            </div>
+            <div class="scrubber-dates">
+              <span id="firstDate">—</span>
+              <span id="lastDate">—</span>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="panel inspector" id="inspectorPanel">
+        <div class="panel-head inspector-head">
+          <div>
+            <p class="eyebrow">NODE · 节点档案</p>
+            <h2 id="inspectorTitle">当前节点</h2>
+          </div>
+          <span class="badge soft" id="headBadge">HEAD</span>
+        </div>
+        <div class="merge-banner hidden" id="mergeBanner">
+          <svg class="icon"><use href="#i-warning" /></svg>
+          <div>
+            <strong>合并进行中</strong>
+            <span id="mergeBannerText">还有冲突需要解决</span>
+          </div>
+          <button class="text-btn" id="resolveMergeBtn">处理冲突</button>
+        </div>
+        <div class="commit-card" id="commitSummary"></div>
+        <div class="tabs" id="inspectorTabs" role="tablist">
+          <button type="button" data-tab="chat" class="is-active" role="tab">对话</button>
+          <button type="button" data-tab="diff" role="tab">改动</button>
+          <button type="button" data-tab="snapshot" role="tab">快照</button>
+          <button type="button" data-tab="actions" role="tab">时间机</button>
+        </div>
+        <div class="tab-scroll" id="tabBody"></div>
+      </aside>
+
+      <section class="panel dag-panel">
+        <div class="panel-head dag-head">
+          <div>
+            <p class="eyebrow">HISTORY · 历史树</p>
+            <h2>提交与分支</h2>
+          </div>
+          <div class="dag-meta">
+            <span id="dagHint">点击节点选中，在右侧查看或操作</span>
+            <span class="lane-legend" id="laneLegend"></span>
+          </div>
+        </div>
+        <div class="dag-body">
+          <div class="dag-scroll" id="dagScroll">
+            <canvas id="dagCanvas"></canvas>
+          </div>
+          <aside class="dag-branches" id="dagBranches" aria-label="分支节点"></aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-root" id="toastRoot"></div>
+  <div class="modal-root" id="modalRoot"></div>
+
+  <div class="boot-screen" id="bootScreen">
+    <div class="boot-inner">
+      <svg class="boot-rings" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="50" />
+        <circle cx="62.5" cy="58" r="35" />
+        <circle cx="57" cy="63" r="20" />
+        <circle class="boot-core" cx="57" cy="63" r="5" />
+      </svg>
+      <p class="eyebrow">A PROJECT TIME MACHINE</p>
+      <h1>年轮 <span>SessionGit</span></h1>
+      <p class="boot-tagline">把对话、提交和代码的生长，放进同一个时间线。</p>
+      <div class="boot-loader"><span></span></div>
+      <p class="boot-status" id="bootStatus">正在读取 git 年轮…</p>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

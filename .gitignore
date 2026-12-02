@@ -1,0 +1,9 @@
+node_modules/
+.shots/
+.browser-profile/
+.browser-cdp/
+demo-test/
+demo-repo/
+*.log
+.DS_Store
+Thumbs.db
