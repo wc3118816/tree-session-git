@@ -28,6 +28,10 @@ namespace SessionGitDesktopLauncher
         [STAThread]
         private static void Main(string[] args)
         {
+            // Never inherit Node mode from a parent shell (for example an
+            // Electron-based terminal). The inner app must run as Electron.
+            Environment.SetEnvironmentVariable("ELECTRON_RUN_AS_NODE", null);
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
