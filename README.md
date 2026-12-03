@@ -49,17 +49,17 @@ AI 参与开发之后，项目的演化不再只由“某个人提交了什么�
 - `release/SessionGit-Desktop-0.1.0.exe`：**单文件自解压启动器**，双击即可，适合直接分发（约 147 MB）。
 - `release/SessionGit-Desktop-0.1.0.zip`：绿色版压缩包，解压后双击里面的 `SessionGit.exe`（约 147 MB）。
 
-首次启动会显示解包进度，把 Electron 运行时释放到：
+首次启动会显示解包进度，并优先在 exe 同目录创建：
 
 ```text
-%LOCALAPPDATA%\SessionGitDesktop\app-0.1.0
+SessionGitData\
+  app-0.1.0\       解包后的 Electron 运行时
+  user-data\       设置、演示仓库副本、服务端日志
 ```
 
-之后启动会直接复用。应用数据（设置、演示仓库副本、服务端日志）在：
+之后启动会直接复用。如果 exe 所在目录不可写，会自动回退到 `%LOCALAPPDATA%\SessionGitDesktop`，`user-data` 也放在该目录下。
 
-```text
-%APPDATA%\SessionGit
-```
+> 绿色版 zip 解压后直接运行里面的 `SessionGit.exe` 时，用户数据仍按 Electron 默认位置 `%APPDATA%\SessionGit` 存放；单文件启动器会显式指定便携的 `SessionGitData\user-data`。
 
 打开自己的项目：
 
@@ -86,7 +86,7 @@ SessionGit-Desktop-0.1.0.exe --repo "D:\code\my-project" --read-only
 
 ### 卸载 / 清理
 
-关闭应用后，删除单文件 exe（以及它解包出的 `%LOCALAPPDATA%\SessionGitDesktop`）即可。如果需要同时清除设置、演示仓库副本和日志，再删除 `%APPDATA%\SessionGit`。
+关闭应用后，删除单文件 exe 及其同目录的 `SessionGitData` 即可；如果曾回退到 LocalAppData，再删除 `%LOCALAPPDATA%\SessionGitDesktop`。直接运行绿色版 zip 时，再删除 `%APPDATA%\SessionGit`。
 
 ### 自行构建
 

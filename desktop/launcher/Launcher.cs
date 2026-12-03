@@ -28,6 +28,27 @@ namespace SessionGitDesktopLauncher
         [STAThread]
         private static void Main(string[] args)
         {
+            AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs eventArgs)
+            {
+                ReportException(eventArgs.ExceptionObject as Exception);
+            };
+            Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs eventArgs)
+            {
+                ReportException(eventArgs.Exception);
+            };
+
+            try
+            {
+                Run(args);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+        }
+
+        private static void Run(string[] args)
+        {
             // Never inherit Node mode from a parent shell (for example an
             // Electron-based terminal). The inner app must run as Electron.
             Environment.SetEnvironmentVariable("ELECTRON_RUN_AS_NODE", null);
@@ -91,7 +112,7 @@ namespace SessionGitDesktopLauncher
 
             try
             {
-                Launch(appDir, args);
+                Launch(appDir, args, home);
             }
             catch (Exception ex)
             {
@@ -100,6 +121,55 @@ namespace SessionGitDesktopLauncher
                     "年轮 SessionGit",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
+            }
+        }
+
+        private static void ReportException(Exception ex)
+        {
+            string text = DateTime.Now.ToString("s") + "\r\n" + (ex == null ? "unknown launcher error" : ex.ToString()) + "\r\n\r\n";
+            string written = null;
+            try
+            {
+                string[] candidates = new string[]
+                {
+                    Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? Path.GetTempPath(), "SessionGitData", "launcher-error.log"),
+                    Path.Combine(Path.GetTempPath(), "SessionGitDesktop-launcher-error.log"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SessionGitDesktop", "launcher-error.log"),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SessionGit", "launcher-error.log")
+                };
+                for (int index = 0; index < candidates.Length; index += 1)
+                {
+                    try
+                    {
+                        string parent = Path.GetDirectoryName(candidates[index]);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                        File.AppendAllText(candidates[index], text);
+                        written = candidates[index];
+                        break;
+                    }
+                    catch
+                    {
+                        // try the next location
+                    }
+                }
+            }
+            catch
+            {
+                // diagnostics are best effort
+            }
+
+            try
+            {
+                MessageBox.Show(
+                    "SessionGit 启动器遇到错误：\r\n\r\n" + (ex == null ? "unknown" : ex.Message)
+                        + (string.IsNullOrEmpty(written) ? string.Empty : "\r\n\r\n详细信息已写入：\r\n" + written),
+                    "年轮 SessionGit",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            catch
+            {
+                // nothing else we can do
             }
         }
 
@@ -115,26 +185,45 @@ namespace SessionGitDesktopLauncher
                 }
                 catch
                 {
-                    // fall through to the standard locations
+                    // fall through to the writable locations
                 }
+            }
+
+            // Prefer a portable data directory next to the exe. This works in
+            // restricted environments where %LOCALAPPDATA% or %TEMP% is not
+            // writable, and makes the single-file build truly portable.
+            string exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            if (!string.IsNullOrEmpty(exeDir))
+            {
+                string portable = Path.Combine(exeDir, "SessionGitData");
+                if (IsWritableDirectory(portable)) return portable;
             }
 
             string local = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "SessionGitDesktop");
+            if (IsWritableDirectory(local)) return local;
+
+            string temp = Path.Combine(Path.GetTempPath(), "SessionGitDesktop");
+            if (IsWritableDirectory(temp)) return temp;
+
+            throw new InvalidOperationException("找不到可写的数据目录。请把 SessionGit 移到有写权限的文件夹，或检查磁盘空间/权限。");
+        }
+
+        private static bool IsWritableDirectory(string directory)
+        {
             try
             {
-                Directory.CreateDirectory(local);
-                return local;
+                Directory.CreateDirectory(directory);
+                string probe = Path.Combine(directory, ".write-test-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
             }
             catch
             {
-                // fall through
+                return false;
             }
-
-            string temp = Path.Combine(Path.GetTempPath(), "SessionGitDesktop");
-            Directory.CreateDirectory(temp);
-            return temp;
         }
 
         private static bool IsReady(string appDir)
@@ -192,13 +281,14 @@ namespace SessionGitDesktopLauncher
             }
         }
 
-        private static void Launch(string appDir, string[] args)
+        private static void Launch(string appDir, string[] args, string home)
         {
             string exe = Path.Combine(appDir, "SessionGit.exe");
             if (!File.Exists(exe)) throw new FileNotFoundException("找不到 SessionGit.exe", exe);
 
-            Process attempt = StartProcess(exe, appDir, args);
-            if (attempt == null || HasArgument(args, "--no-sandbox")) return;
+            string[] effectiveArgs = EnsureUserDataArgument(args, home);
+            Process attempt = StartProcess(exe, appDir, effectiveArgs);
+            if (attempt == null || HasArgument(effectiveArgs, "--no-sandbox")) return;
 
             // Some elevated/sandboxed Windows environments cannot initialize the
             // Chromium sandbox. Keep the secure default when it works, but fall
@@ -206,8 +296,27 @@ namespace SessionGitDesktopLauncher
             // leaving the user with no window at all.
             if (attempt.WaitForExit(2000))
             {
-                StartProcess(exe, appDir, AppendArgument(args, "--no-sandbox"));
+                StartProcess(exe, appDir, AppendArgument(effectiveArgs, "--no-sandbox"));
             }
+        }
+
+        private static string[] EnsureUserDataArgument(string[] args, string home)
+        {
+            if (args != null)
+            {
+                for (int index = 0; index < args.Length; index += 1)
+                {
+                    if (string.Equals(args[index], "--user-data-dir", StringComparison.OrdinalIgnoreCase)
+                        || args[index].StartsWith("--user-data-dir=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return args;
+                    }
+                }
+            }
+
+            string userData = Path.Combine(home, "user-data");
+            Directory.CreateDirectory(userData);
+            return AppendArgument(args, "--user-data-dir=" + userData);
         }
 
         private static Process StartProcess(string exe, string appDir, string[] args)
