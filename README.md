@@ -44,12 +44,30 @@ AI 参与开发之后，项目的演化不再只由“某个人提交了什么�
 
 推荐版本：Electron 原生桌面窗口，带系统标题栏、原生菜单和文件夹选择器。**不会打开控制台**，也不依赖浏览器窗口；内置 Node 运行时、前端资源和演示仓库。
 
-### 直接使用
+### 安装版（推荐）
+
+- [SessionGit-Setup-0.1.0.exe](release/SessionGit-Setup-0.1.0.exe)：**Windows 安装程序**（约 148 MB）。
+- 双击安装包，在安装向导第一页可以选择任意安装目录。
+- 默认目录：如果存在 `D:` 盘，则使用 `D:\SessionGit`；否则使用 `%LOCALAPPDATA%\Programs\SessionGit`。不会默认装到 C 盘用户目录。
+- 安装目录内容：
+
+```text
+SessionGit.exe
+SessionGitData\      隐藏；运行时、设置、演示仓库副本、服务端日志
+unins000.exe         卸载程序
+```
+
+- 安装程序会创建开始菜单快捷方式和桌面快捷方式（桌面快捷方式可在安装时取消）。
+- 程序和数据都在你选择的安装目录；卸载时 `SessionGitData` 会一起删除。
+- 使用当前用户安装，不需要管理员权限；如果默认目录没有写权限，直接在向导里换到有权限的文件夹即可。
+- 安装完成后，安装包本身可以删除，不会在下载目录或桌面旁边生成数据文件夹。
+
+### 便携版（绿色）
 
 - `release/SessionGit-Desktop-0.1.0.exe`：**单文件自解压启动器**，双击即可，适合直接分发（约 147 MB）。
 - `release/SessionGit-Desktop-0.1.0.zip`：绿色版压缩包，解压后双击里面的 `SessionGit.exe`（约 147 MB）。
 
-首次启动会显示解包进度，并优先在 exe 同目录创建：
+便携版首次启动会显示解包进度，并优先在 exe 同目录创建隐藏目录：
 
 ```text
 SessionGitData\
@@ -57,7 +75,7 @@ SessionGitData\
   user-data\       设置、演示仓库副本、服务端日志
 ```
 
-之后启动会直接复用。如果 exe 所在目录不可写，会自动回退到 `%LOCALAPPDATA%\SessionGitDesktop`，`user-data` 也放在该目录下。
+之后启动会直接复用。`SessionGitData` 会设置隐藏属性；如果 exe 所在目录不可写，会自动回退到 `%LOCALAPPDATA%\SessionGitDesktop`，`user-data` 也放在该目录下。
 
 > 绿色版 zip 解压后直接运行里面的 `SessionGit.exe` 时，用户数据仍按 Electron 默认位置 `%APPDATA%\SessionGit` 存放；单文件启动器会显式指定便携的 `SessionGitData\user-data`。
 
@@ -86,28 +104,32 @@ SessionGit-Desktop-0.1.0.exe --repo "D:\code\my-project" --read-only
 
 ### 卸载 / 清理
 
-关闭应用后，删除单文件 exe 及其同目录的 `SessionGitData` 即可；如果曾回退到 LocalAppData，再删除 `%LOCALAPPDATA%\SessionGitDesktop`。直接运行绿色版 zip 时，再删除 `%APPDATA%\SessionGit`。
+- 安装版：打开 **设置 → 应用 → 已安装的应用 → 年轮 SessionGit → 卸载**，或运行安装目录里的 `unins000.exe`。卸载会删除安装目录及 `SessionGitData`。
+- 便携版：关闭应用后，删除单文件 exe 及其同目录的 `SessionGitData` 即可；如果曾回退到 LocalAppData，再删除 `%LOCALAPPDATA%\SessionGitDesktop`。直接运行绿色版 zip 时，再删除 `%APPDATA%\SessionGit`。
 
 ### 自行构建
 
-需要 Node.js 24+、Git 2.38+，以及 Windows 自带的 .NET Framework C# 编译器（用于生成单文件启动器）：
+需要 Node.js 24+、Git 2.38+，以及 Windows 自带的 .NET Framework C# 编译器（用于生成单文件启动器）。安装版还需要 Inno Setup 6：
 
 ```bash
 npm install
 npm run demo
 npm run build:desktop
+npm run build:desktop:setup
 ```
 
 输出：
 
 - `release/SessionGit-Desktop-0.1.0.zip`：electron-builder 生成的绿色版；
-- `release/SessionGit-Desktop-0.1.0.exe`：嵌入绿色版 zip 的单文件启动器。
+- `release/SessionGit-Desktop-0.1.0.exe`：嵌入绿色版 zip 的单文件启动器；
+- `release/SessionGit-Setup-0.1.0.exe`：Inno Setup 安装包，默认 `D:\SessionGit`（D 盘存在时），安装向导可自定义目录。
 
 也可以单独执行：
 
 ```bash
 npm run build:desktop:zip      # 只生成绿色版 zip
 npm run build:desktop:single   # 用已有 zip 编译单文件 exe
+npm run build:desktop:setup    # 用已有单文件 exe 编译安装包
 npm run build:desktop:dir      # 生成 release/win-unpacked 便于调试
 ```
 
@@ -115,11 +137,11 @@ npm run build:desktop:dir      # 生成 release/win-unpacked 便于调试
 
 1. 用 electron-builder 把 Electron 运行时、`desktop/electron/`、`public/`、`lib/`、`server.mjs` 和完整演示仓库打包成绿色版；
 2. 用 .NET csc 把绿色版 zip 作为资源嵌入一个 `winexe` 启动器；
-3. 启动器首次运行时解包，之后直接启动 `SessionGit.exe`。
+3. 用 Inno Setup 把启动器封装成带目录选择、快捷方式和卸载项的安装包。
 
 构建产物 `release/`、`dist/`、`node_modules/` 和演示仓库 `demo-repo/` 都不进入 Git；需要时重新生成/构建即可。
 
-也可以在 GitHub Actions 中手动运行 **Build Windows desktop** 工作流，下载 `SessionGit-Desktop-Windows-x64` artifact（包含单文件 exe 和 zip）。
+也可以在 GitHub Actions 中手动运行 **Build Windows desktop** 工作流，下载 `SessionGit-Desktop-Windows-x64` artifact（包含安装包、单文件 exe 和 zip）。
 
 ### 可选：纯 Node SEA 控制台版
 

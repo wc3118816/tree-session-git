@@ -23,17 +23,24 @@ jobs:
       - name: Install build dependencies
         run: npm ci
 
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
       - name: Generate demo repository
         run: npm run demo
 
       - name: Build native desktop exe and zip
         run: npm run build:desktop
 
+      - name: Build Windows installer
+        run: npm run build:desktop:setup
+
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
           name: SessionGit-Desktop-Windows-x64
           path: |
+            release/SessionGit-Setup-*.exe
             release/SessionGit-Desktop-*.exe
             release/SessionGit-Desktop-*.zip
           if-no-files-found: error

@@ -57,6 +57,16 @@ namespace SessionGitDesktopLauncher
             Application.SetCompatibleTextRenderingDefault(false);
 
             string home = ResolveHome();
+            try
+            {
+                FileAttributes attributes = File.GetAttributes(home);
+                File.SetAttributes(home, attributes | FileAttributes.Hidden);
+            }
+            catch
+            {
+                // hiding is cosmetic; the app still works if it fails
+            }
+
             string appDir = Path.Combine(home, "app-" + AppVersion);
 
             if (!IsReady(appDir))
