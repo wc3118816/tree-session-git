@@ -1,0 +1,33 @@
+appId: com.wc3118816.sessiongit
+productName: SessionGit
+copyright: Copyright © 2026 chuwang1995
+directories:
+  output: release
+  buildResources: desktop
+files:
+  - desktop/electron/**/*
+  - package.json
+  - LICENSE
+extraResources:
+  - from: server.mjs
+    to: server/server.mjs
+  - from: lib
+    to: server/lib
+  - from: public
+    to: server/public
+  - from: demo-repo
+    to: server/demo-repo
+  - from: desktop/SessionGit.ico
+    to: icon.ico
+  - from: LICENSE
+    to: LICENSE
+asar: true
+npmRebuild: false
+win:
+  target:
+    - target: zip
+      arch:
+        - x64
+  icon: desktop/SessionGit.ico
+  requestedExecutionLevel: asInvoker
+artifactName: SessionGit-Desktop-${version}.${ext}

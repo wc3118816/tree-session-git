@@ -1,5 +1,11 @@
 node_modules/
 .npm-cache/
+.electron-cache/
+.electron-builder-cache/
+.desktop-profile*/
+.desktop-portable-data/
+.desktop-appdata/
+release/
 build/
 dist/
 .desktop-data/

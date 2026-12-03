@@ -32,61 +32,104 @@ AI 参与开发之后，项目的演化不再只由“某个人提交了什么�
   - 恢复工作区：只还原文件内容，不移动 HEAD，方便“先看再决定”。
   - 新建分支：从任意节点创建并切换。
   - 合并：`--no-ff` 合并，先做冲突预检；冲突后可保留当前 / 保留来源 / 删除文件，逐个解决，最后完成或中止合并。
-- **零依赖**：Node.js 标准库 + 原生浏览器 API；没有 npm 运行时依赖，没有构建步骤。
+- **原生桌面版**：Electron 单文件启动器，无控制台；系统标题栏、原生菜单、文件夹选择器，并记住上次打开的仓库。
+- **运行时零依赖**：网页版只依赖 Node.js 标准库；Electron / esbuild 等开发依赖只在构建桌面版时安装。
 - **默认只监听 127.0.0.1**，并且可以只读启动；写操作全部由服务器端显式接口执行。
 
-## Windows 桌面版（单文件 exe）
+## Windows 桌面版（原生窗口 · 无控制台）
 
 ![SessionGit 图标](docs/icon-preview.png)
 
-项目可以打包成一个 **免安装单文件 exe**。exe 内置 Node 运行时、前端资源和一套演示仓库，不需要安装 Node.js 或 npm。
+![原生桌面窗口](docs/native-preview.png)
+
+推荐版本：Electron 原生桌面窗口，带系统标题栏、原生菜单和文件夹选择器。**不会打开控制台**，也不依赖浏览器窗口；内置 Node 运行时、前端资源和演示仓库。
 
 ### 直接使用
 
-1. 双击 `SessionGit.exe`，等待控制台提示并自动打开浏览器。
-2. 默认打开内置演示仓库；关闭控制台窗口或按 `Ctrl+C` 退出。
-3. 第一次启动会把资源解包到 `%LOCALAPPDATA%\SessionGit\app-<资源版本>`，之后复用。
+- `release/SessionGit-Desktop-0.1.0.exe`：**单文件自解压启动器**，双击即可，适合直接分发（约 147 MB）。
+- `release/SessionGit-Desktop-0.1.0.zip`：绿色版压缩包，解压后双击里面的 `SessionGit.exe`（约 147 MB）。
 
-打开你自己的项目：
+首次启动会显示解包进度，把 Electron 运行时释放到：
 
-- 把项目文件夹直接 **拖到 exe 图标上**；
-- 或在终端运行：
-
-```bat
-SessionGit.exe --repo "D:\code\my-project"
-SessionGit.exe --repo "D:\code\my-project" --read-only --no-open
+```text
+%LOCALAPPDATA%\SessionGitDesktop\app-0.1.0
 ```
 
-可用参数与网页版一致：`--repo`、`--sessions`、`--read-only`、`--port`、`--open` / `--no-open`。双击启动时默认使用自动分配的端口。
+之后启动会直接复用。应用数据（设置、演示仓库副本、服务端日志）在：
 
-> 年轮需要本机安装 **Git for Windows** 来读取仓库历史和执行时间机操作；exe 打包了 Node，但不会打包 Git。建议 Git 2.38+。
+```text
+%APPDATA%\SessionGit
+```
+
+打开自己的项目：
+
+- 菜单 **文件 → 打开项目…**，使用原生文件夹选择器；
+- 或启动时传入：
+
+```bat
+SessionGit-Desktop-0.1.0.exe --repo "D:\code\my-project"
+SessionGit-Desktop-0.1.0.exe --repo "D:\code\my-project" --read-only
+```
+
+桌面版会记住最后打开的仓库，下次启动自动恢复。菜单里还可以：
+
+- **文件 → 打开演示项目 / 重置演示项目**
+- **文件 → 在浏览器中打开**
+- **帮助 → 打开日志文件夹 / 关于 SessionGit**
+- 视图菜单提供重新加载、缩放和全屏
+
+> 年轮需要本机安装 **Git for Windows** 来读取仓库历史和执行时间机操作；桌面版内置 Node 和 Chromium，但不会打包 Git。建议 Git 2.38+。
 >
 > exe 未做代码签名，Windows SmartScreen 可能提示“未知发布者”。选择“更多信息 → 仍要运行”即可。
+>
+> 单文件启动器在 Chromium 沙箱无法初始化时会自动回退到 `--no-sandbox` 再启动，避免在管理员或受限环境下双击无反应。
 
-### 便携模式
+### 卸载 / 清理
 
-在 exe 同目录放一个空文件 `SessionGit.portable`，程序会把解包数据放在 exe 旁边的 `SessionGit-data` 文件夹里，而不是 `%LOCALAPPDATA%`。适合放在 U 盘或移动硬盘使用。
+关闭应用后，删除单文件 exe（以及它解包出的 `%LOCALAPPDATA%\SessionGitDesktop`）即可。如果需要同时清除设置、演示仓库副本和日志，再删除 `%APPDATA%\SessionGit`。
 
-### 自行构建 exe
+### 自行构建
 
-需要 Node.js 24+、Git 2.38+，并且当前目录已有演示仓库：
+需要 Node.js 24+、Git 2.38+，以及 Windows 自带的 .NET Framework C# 编译器（用于生成单文件启动器）：
 
 ```bash
 npm install
 npm run demo
+npm run build:desktop
+```
+
+输出：
+
+- `release/SessionGit-Desktop-0.1.0.zip`：electron-builder 生成的绿色版；
+- `release/SessionGit-Desktop-0.1.0.exe`：嵌入绿色版 zip 的单文件启动器。
+
+也可以单独执行：
+
+```bash
+npm run build:desktop:zip      # 只生成绿色版 zip
+npm run build:desktop:single   # 用已有 zip 编译单文件 exe
+npm run build:desktop:dir      # 生成 release/win-unpacked 便于调试
+```
+
+构建会：
+
+1. 用 electron-builder 把 Electron 运行时、`desktop/electron/`、`public/`、`lib/`、`server.mjs` 和完整演示仓库打包成绿色版；
+2. 用 .NET csc 把绿色版 zip 作为资源嵌入一个 `winexe` 启动器；
+3. 启动器首次运行时解包，之后直接启动 `SessionGit.exe`。
+
+构建产物 `release/`、`dist/`、`node_modules/` 和演示仓库 `demo-repo/` 都不进入 Git；需要时重新生成/构建即可。
+
+也可以在 GitHub Actions 中手动运行 **Build Windows desktop** 工作流，下载 `SessionGit-Desktop-Windows-x64` artifact（包含单文件 exe 和 zip）。
+
+### 可选：纯 Node SEA 控制台版
+
+旧的无窗口方案仍保留：它内置 Node、启动本地服务并打开浏览器，会保留一个控制台窗口，体积约 90 MB。
+
+```bash
 npm run build:exe
 ```
 
-输出：`dist/SessionGit.exe`（约 90 MB）。构建会：
-
-1. 把 `public/` 和完整 `demo-repo/`（含 `.git` 和会话文件）作为 SEA assets 嵌入；
-2. 用 esbuild 打包桌面入口、服务端和历史解析模块；
-3. 给 node.exe 副本写入图标/版本信息；
-4. 用 Node.js SEA 和 postject 注入数据。
-
-构建产物 `dist/`、演示仓库 `demo-repo/` 和 `node_modules/` 都不进入 Git；需要时重新生成/构建即可。
-
-也可以在 GitHub Actions 中手动运行 **Build Windows exe** 工作流，下载 `SessionGit-Windows-x64` artifact。
+输出：`dist/SessionGit.exe`。没有原生窗口需求、只想快速在浏览器里用时可以选它。
 
 ## 快速开始
 
