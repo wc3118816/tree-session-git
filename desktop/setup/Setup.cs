@@ -270,11 +270,11 @@ namespace SessionGitSetup
 
             Report(report, "正在创建安装目录…");
             Directory.CreateDirectory(target);
-            if (!string.IsNullOrEmpty(options.InstallUser))
-            {
-                try { GrantFullControl(target, options.InstallUser); }
-                catch { /* the write preflight will surface a clear error */ }
-            }
+            string installUser = string.IsNullOrEmpty(options.InstallUser)
+                ? Environment.UserDomainName + "\\" + Environment.UserName
+                : options.InstallUser;
+            try { GrantFullControl(target, installUser); }
+            catch { /* the write preflight will surface a clear error */ }
 
             string appPath = Path.Combine(target, AppExeName);
             string appDir = Path.Combine(target, "app");

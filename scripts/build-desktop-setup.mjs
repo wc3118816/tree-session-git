@@ -15,6 +15,7 @@ const setupSource = path.join(rootDir, 'desktop', 'setup', 'Setup.cs');
 const launcherSource = path.join(rootDir, 'desktop', 'setup', 'InstalledLauncher.cs');
 const uninstallSource = path.join(rootDir, 'desktop', 'setup', 'Uninstall.cs');
 const manifestPath = path.join(rootDir, 'desktop', 'setup', 'app.manifest');
+const launcherManifestPath = path.join(rootDir, 'desktop', 'setup', 'launcher.manifest');
 const iconPath = path.join(rootDir, 'desktop', 'SessionGit.ico');
 
 const cscCandidates = [
@@ -28,7 +29,7 @@ function fail(message) {
   process.exit(1);
 }
 
-function compile(output, sources, resources, extraReferences) {
+function compile(output, sources, resources, extraReferences, manifest = manifestPath) {
   const args = [
     '/nologo',
     '/target:winexe',
@@ -37,7 +38,7 @@ function compile(output, sources, resources, extraReferences) {
     '/codepage:65001',
     '/utf8output',
     `/win32icon:${iconPath}`,
-    `/win32manifest:${manifestPath}`,
+    `/win32manifest:${manifest}`,
     `/out:${output}`,
     '/r:System.dll',
     '/r:System.Core.dll',
@@ -73,7 +74,7 @@ console.log(`  载荷    ${(fs.statSync(zipPath).size / 1024 / 1024).toFixed(1)}
 console.log(`  输出    ${setupPath}`);
 console.log('');
 console.log('  1/3 编译安装版启动器…');
-compile(launcherPath, [launcherSource], [], []);
+compile(launcherPath, [launcherSource], [], [], launcherManifestPath);
 
 console.log('  2/3 编译卸载程序…');
 compile(uninstallPath, [uninstallSource], [], []);
