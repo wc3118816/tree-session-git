@@ -1,9 +1,11 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Security.Principal;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -37,6 +39,20 @@ namespace SessionGitSetup
         private static void Main(string[] args)
         {
             InstallOptions options = ParseArgs(args);
+            if (options.Prepare)
+            {
+                try
+                {
+                    PrepareTarget(options);
+                    Environment.Exit(0);
+                }
+                catch
+                {
+                    Environment.Exit(1);
+                }
+                return;
+            }
+
             if (options.Silent)
             {
                 try
@@ -54,6 +70,131 @@ namespace SessionGitSetup
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new SetupForm(options));
+        }
+
+        internal static bool CanWriteDirectory(string target, out Exception error)
+        {
+            error = null;
+            try
+            {
+                Directory.CreateDirectory(target);
+                string probe = Path.Combine(target, ".write-test-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                error = exception;
+                return false;
+            }
+        }
+
+        internal static bool IsPermissionError(Exception error)
+        {
+            if (error == null) return false;
+            if (error is UnauthorizedAccessException) return true;
+            if (error is IOException) return true;
+            if (error is Win32Exception) return true;
+            return error.InnerException != null && IsPermissionError(error.InnerException);
+        }
+
+        internal static bool RequestPermission(string target, IWin32Window owner)
+        {
+            string message = "当前文件夹需要管理员权限：\r\n\r\n" + target
+                + "\r\n\r\n是否请求管理员权限？\r\n\r\n"
+                + "确认后会弹出 Windows UAC。提权只用于创建目录并授予当前用户写权限，安装器本身仍以当前用户继续运行。";
+            DialogResult answer = MessageBox.Show(
+                owner,
+                message,
+                "需要管理员权限",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button1);
+            if (answer != DialogResult.Yes) return false;
+            return RunPrepareElevated(target);
+        }
+
+        private static bool RunPrepareElevated(string target)
+        {
+            string installUser = Environment.UserDomainName + "\\" + Environment.UserName;
+            string arguments = "/PREPARE /DIR=\"" + target + "\" /INSTALLUSER=\"" + installUser + "\"";
+            ProcessStartInfo info = new ProcessStartInfo();
+            info.FileName = Application.ExecutablePath;
+            info.Arguments = arguments;
+            info.UseShellExecute = true;
+            info.Verb = "runas";
+            string workingDirectory = Path.GetDirectoryName(Application.ExecutablePath);
+            info.WorkingDirectory = string.IsNullOrEmpty(workingDirectory) ? string.Empty : workingDirectory;
+            try
+            {
+                using (Process process = Process.Start(info))
+                {
+                    if (process == null) return false;
+                    if (!process.WaitForExit(60000)) return false;
+                    return process.ExitCode == 0;
+                }
+            }
+            catch (Win32Exception error)
+            {
+                MessageBox.Show(
+                    "管理员权限请求已取消或失败：\r\n\r\n" + error.Message,
+                    "需要管理员权限",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return false;
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(
+                    "请求管理员权限失败：\r\n\r\n" + error.Message,
+                    "需要管理员权限",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
+        private static bool IsElevated()
+        {
+            try
+            {
+                using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                {
+                    return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void PrepareTarget(InstallOptions options)
+        {
+            string target = Path.GetFullPath(options.InstallDir.Trim());
+            Directory.CreateDirectory(target);
+            string user = string.IsNullOrEmpty(options.InstallUser)
+                ? Environment.UserDomainName + "\\" + Environment.UserName
+                : options.InstallUser;
+            GrantFullControl(target, user);
+            string probe = Path.Combine(target, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+        }
+
+        private static void GrantFullControl(string target, string user)
+        {
+            ProcessStartInfo info = new ProcessStartInfo();
+            info.FileName = Path.Combine(Environment.SystemDirectory, "icacls.exe");
+            info.Arguments = "\"" + target + "\" /grant \"" + user + ":(OI)(CI)F\" /T /C /Q";
+            info.UseShellExecute = false;
+            info.CreateNoWindow = true;
+            info.WindowStyle = ProcessWindowStyle.Hidden;
+            using (Process process = Process.Start(info))
+            {
+                if (process != null) process.WaitForExit(15000);
+            }
         }
 
         internal static string DefaultInstallDir()
@@ -94,6 +235,14 @@ namespace SessionGitSetup
                     options.DesktopShortcut = false;
                     options.StartMenuShortcut = false;
                 }
+                else if (string.Equals(arg, "/PREPARE", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.Prepare = true;
+                }
+                else if (arg.StartsWith("/INSTALLUSER=", StringComparison.OrdinalIgnoreCase))
+                {
+                    options.InstallUser = arg.Substring("/INSTALLUSER=".Length).Trim('"');
+                }
                 else if (string.Equals(arg, "/NOREG", StringComparison.OrdinalIgnoreCase))
                 {
                     options.RegisterUninstall = false;
@@ -121,6 +270,11 @@ namespace SessionGitSetup
 
             Report(report, "正在创建安装目录…");
             Directory.CreateDirectory(target);
+            if (!string.IsNullOrEmpty(options.InstallUser))
+            {
+                try { GrantFullControl(target, options.InstallUser); }
+                catch { /* the write preflight will surface a clear error */ }
+            }
 
             string appPath = Path.Combine(target, AppExeName);
             string appDir = Path.Combine(target, "app");
@@ -315,11 +469,13 @@ namespace SessionGitSetup
     internal sealed class InstallOptions
     {
         internal string InstallDir = "";
+        internal string InstallUser = "";
         internal bool DesktopShortcut = true;
         internal bool StartMenuShortcut = true;
         internal bool RegisterUninstall = true;
         internal bool LaunchAfterInstall = true;
         internal bool Silent = false;
+        internal bool Prepare = false;
         internal readonly System.Collections.Generic.List<string> Warnings = new System.Collections.Generic.List<string>();
     }
 
@@ -458,6 +614,37 @@ namespace SessionGitSetup
                 MessageBox.Show(this, "请选择安装目录。", Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+
+            string fullTarget = Path.GetFullPath(target);
+            string root = Path.GetPathRoot(fullTarget);
+            if (string.Equals(fullTarget.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(this, "请选择一个具体的安装文件夹，不能直接安装到磁盘根目录。", Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            Exception accessError;
+            if (!Program.CanWriteDirectory(fullTarget, out accessError))
+            {
+                if (!Program.IsPermissionError(accessError))
+                {
+                    MessageBox.Show(this, "无法使用这个安装目录：\r\n\r\n" + accessError.Message, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                statusLabel.Text = "需要管理员权限，正在请求…";
+                if (!Program.RequestPermission(fullTarget, this))
+                {
+                    statusLabel.Text = "没有获得写入权限，安装未开始。";
+                    return;
+                }
+                if (!Program.CanWriteDirectory(fullTarget, out accessError))
+                {
+                    MessageBox.Show(this, "已经请求管理员权限，但仍然无法写入：\r\n\r\n" + accessError.Message, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    statusLabel.Text = "安装目录仍不可写。";
+                    return;
+                }
+            }
+            pathBox.Text = fullTarget;
 
             installing = true;
             installButton.Enabled = false;
