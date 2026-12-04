@@ -64,3 +64,15 @@ export function runAction(type, payload = {}) {
     allowSoftFail: true,
   });
 }
+
+export function fetchDialogueHints() {
+  return request('/api/dialogue/hints');
+}
+
+export function importDialogue({ tool, path }) {
+  return request('/api/dialogue/import', {
+    method: 'POST',
+    body: { tool, path },
+    allowSoftFail: true,
+  });
+}

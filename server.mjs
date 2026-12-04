@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Repo, GitError } from './lib/git.mjs';
 import { loadSessions } from './lib/sessions.mjs';
 import { buildCommitGraph, attachSessions, buildMeta } from './lib/graph.mjs';
+import { dialogueHints, importDialogue } from './lib/dialogue-import.mjs';
 
 let moduleDir = process.cwd();
 try {
@@ -592,6 +593,29 @@ const server = http.createServer(async (req, res) => {
         return actionResult;
       });
       return sendJson(res, 200, { ok: true, type, ...result });
+    }
+
+    if (url.pathname === '/api/dialogue/hints' && req.method === 'GET') {
+      const hints = await dialogueHints(repo.dir);
+      return sendJson(res, 200, { ok: true, ...hints });
+    }
+
+    if (url.pathname === '/api/dialogue/import' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const tool = typeof body.tool === 'string' ? body.tool : 'generic';
+      const sourcePath = typeof body.path === 'string' ? body.path.trim() : '';
+      if (!sourcePath) throw new ActionError('请填写对话日志路径', { status: 400, code: 'MISSING_PATH' });
+      const result = await withActionLock(async () => {
+        const imported = await importDialogue({
+          repoDir: repo.dir,
+          tool,
+          sourcePath,
+          sessionsPath: options.sessions,
+        });
+        invalidateState();
+        return imported;
+      });
+      return sendJson(res, 200, result);
     }
 
     if (url.pathname.startsWith('/api/')) {

@@ -4,6 +4,8 @@ import {
   fetchFile,
   fetchFileDiff,
   runAction,
+  fetchDialogueHints,
+  importDialogue as runDialogueImport,
 } from './api.js';
 import { GroveRenderer } from './grove.js';
 import { DagRenderer, LANE_COLORS } from './dag.js';
@@ -34,6 +36,7 @@ const dom = {
   sessionCount: $('#sessionCount'),
   sessionSearch: $('#sessionSearch'),
   followBtn: $('#followBtn'),
+  dialogueImportBtn: $('#dialogueImportBtn'),
   sessionsNote: $('#sessionsNote'),
   sessionsScroll: $('#sessionsScroll'),
   sessionsList: $('#sessionsList'),
@@ -2241,6 +2244,7 @@ function bindStaticEvents() {
     state.follow = !state.follow;
     dom.followBtn.classList.toggle('is-active', state.follow);
   });
+  dom.dialogueImportBtn.addEventListener('click', openDialogueImport);
   dom.rotateBtn.addEventListener('click', () => {
     state.autoRotate = !state.autoRotate;
     dom.rotateBtn.classList.toggle('is-active', state.autoRotate);
@@ -2348,6 +2352,217 @@ function handleKeyboard(event) {
   } else if (event.key === '?') {
     openHelpModal();
   }
+}
+
+const DIALOGUE_TOOL_FALLBACKS = {
+  dsh: {
+    id: 'dsh',
+    name: 'DSH / DeepSeek Harness',
+    hints: [
+      '%USERPROFILE%\\.dsh\\sessions\\<项目编码>\\session-*\\session.v*.jsonl.zstd',
+      '选择项目对应的会话目录；也可以直接选择 .dsh\\sessions 根目录，让年轮自动匹配。',
+    ],
+    candidates: [],
+  },
+  claude: {
+    id: 'claude',
+    name: 'Claude Code',
+    hints: [
+      '%USERPROFILE%\\.claude\\projects\\<项目目录>\\*.jsonl',
+      '选择包含该项目 .jsonl 的目录或单个文件。',
+    ],
+    candidates: [],
+  },
+  codex: {
+    id: 'codex',
+    name: 'Codex CLI',
+    hints: [
+      '%USERPROFILE%\\.codex\\sessions\\...\\*.jsonl',
+      '选择包含该项目会话的目录或单个 .jsonl 文件。',
+    ],
+    candidates: [],
+  },
+  generic: {
+    id: 'generic',
+    name: '其他 / 已有 JSON',
+    hints: [
+      '可以是 .sessiongit\\sessions.json，或包含 role/content 的 .json/.jsonl 对话文件。',
+      '如果你不知道路径，复制下面的提示词去问你的 AI。',
+    ],
+    candidates: [],
+  },
+};
+
+function buildDialoguePrompt(tool, repoPath) {
+  return [
+    `我在 Windows 上使用 ${tool.name} 写项目，项目路径是：`,
+    repoPath || '（当前项目路径）',
+    '',
+    '请帮我找到这个项目对应的 AI 对话历史日志文件或目录的完整路径。',
+    '只告诉我路径；如果找不到，请列出你检查过的位置。不要修改任何文件。',
+  ].join('\n');
+}
+
+function openDialogueImport() {
+  let selectedTool = 'dsh';
+  let hintsDoc = null;
+  let toolButtons = new Map();
+  let alive = true;
+
+  const pathInput = el('input', {
+    class: 'dialogue-input',
+    type: 'text',
+    spellcheck: 'false',
+    placeholder: '粘贴对话日志目录或文件的完整路径…',
+  });
+  const toolGrid = el('div', { class: 'dialogue-tool-grid' });
+  const hintBox = el('div', { class: 'dialogue-hint' });
+  const candidateBox = el('div', { class: 'dialogue-candidates' });
+  const statusText = el('p', { class: 'dialogue-status', text: '正在查找常见日志目录…' });
+  const autoButton = el('button', { class: 'btn ghost', type: 'button' }, '自动查找');
+  const promptButton = el('button', { class: 'btn ghost', type: 'button' }, '复制 AI 查找提示词');
+
+  const toolList = () => (Array.isArray(hintsDoc?.tools) && hintsDoc.tools.length
+    ? hintsDoc.tools
+    : Object.values(DIALOGUE_TOOL_FALLBACKS));
+
+  const activeMeta = () => toolList().find((tool) => tool.id === selectedTool) || DIALOGUE_TOOL_FALLBACKS[selectedTool] || DIALOGUE_TOOL_FALLBACKS.generic;
+
+  function renderTools() {
+    toolGrid.replaceChildren();
+    toolButtons = new Map();
+    for (const tool of toolList()) {
+      const button = el('button', {
+        class: `dialogue-tool${tool.id === selectedTool ? ' is-active' : ''}`,
+        type: 'button',
+      },
+      el('strong', { text: tool.name || tool.id }),
+      el('span', { text: tool.candidates?.length ? `${tool.candidates.length} 个候选路径` : '手动指定路径' }),
+      );
+      button.addEventListener('click', () => {
+        selectedTool = tool.id;
+        pathInput.value = '';
+        renderTools();
+        renderToolDetail();
+      });
+      toolGrid.append(button);
+      toolButtons.set(tool.id, button);
+    }
+  }
+
+  function renderToolDetail() {
+    const tool = activeMeta();
+    const hints = Array.isArray(tool.hints) ? tool.hints : [];
+    hintBox.replaceChildren(
+      el('strong', { text: tool.name || tool.id }),
+      ...hints.map((hint) => el('div', { class: 'dialogue-hint-line', text: String(hint).replace('%USERPROFILE%', hintsDoc?.home || '%USERPROFILE%') })),
+    );
+
+    const candidates = Array.isArray(tool.candidates) ? tool.candidates : [];
+    if (!candidates.length) {
+      candidateBox.replaceChildren();
+      pathInput.placeholder = '粘贴对话日志目录或文件的完整路径…';
+      if (tool.id === 'other' || tool.id === 'generic') {
+        pathInput.placeholder = '例如 D:\\project\\.sessiongit\\sessions.json';
+      }
+      return;
+    }
+
+    candidateBox.replaceChildren(el('span', { class: 'dialogue-candidates-label', text: '检测到的候选路径' }));
+    for (const candidate of candidates.slice(0, 8)) {
+      const button = el('button', {
+        class: `dialogue-candidate${candidate.preferred ? ' is-preferred' : ''}`,
+        type: 'button',
+        title: candidate.path,
+      },
+      el('span', { text: candidate.label || candidate.path }),
+      el('code', { text: candidate.path }),
+      );
+      button.addEventListener('click', () => {
+        pathInput.value = candidate.path;
+        statusText.textContent = '已填入候选路径，点击“导入”即可。';
+      });
+      candidateBox.append(button);
+    }
+    const preferred = candidates.find((candidate) => candidate.preferred) || candidates[0];
+    if (preferred && !pathInput.value) pathInput.value = preferred.path;
+  }
+
+  autoButton.addEventListener('click', () => {
+    const tool = activeMeta();
+    const candidates = Array.isArray(tool.candidates) ? tool.candidates : [];
+    if (!candidates.length) {
+      statusText.textContent = '没有自动找到路径。请复制提示词去问 AI，或手动粘贴完整路径。';
+      return;
+    }
+    const preferred = candidates.find((candidate) => candidate.preferred) || candidates[0];
+    pathInput.value = preferred.path;
+    statusText.textContent = '已填入自动找到的路径。';
+  });
+
+  promptButton.addEventListener('click', () => {
+    copyToClipboard(buildDialoguePrompt(activeMeta(), state.data?.repo?.path || ''), '已复制查找提示词');
+  });
+
+  const body = [
+    el('p', { text: '年轮只读取 Git 时不会凭空得到对话。选择一个 AI 工具，让年轮自动找日志；找不到时复制提示词去问 AI，再粘贴路径导入。' }),
+    toolGrid,
+    el('div', { class: 'dialogue-field-label', text: '对话日志路径' }),
+    el('div', { class: 'dialogue-path-row' }, pathInput, autoButton),
+    statusText,
+    hintBox,
+    candidateBox,
+    el('div', { class: 'dialogue-prompt-row' }, promptButton,
+      el('span', { text: '把提示词发给你常用的 AI，让它帮你定位日志文件。' }),
+    ),
+  ];
+
+  const modal = openModal({
+    kicker: 'DIALOGUE IMPORT',
+    title: '导入对话历史',
+    wide: true,
+    body,
+    actions: [
+      { label: '取消', kind: 'ghost' },
+      {
+        label: '导入',
+        kind: 'primary',
+        onClick: async ({ close, setError }) => {
+          const source = pathInput.value.trim();
+          if (!source) {
+            setError('请先填写对话日志路径。');
+            return;
+          }
+          statusText.textContent = '正在解析对话并映射到提交…';
+          const result = await runDialogueImport({ tool: selectedTool, path: source });
+          const data = await fetchState({ force: true });
+          if (!alive) return;
+          applyData(data, { preferredSha: state.selectedSha });
+          syncUI();
+          close();
+          toast('info', '对话已导入', `${result.sessions} 段会话、${result.turns} 轮对话已写入 .sessiongit/sessions.json。`);
+        },
+      },
+    ],
+  });
+  const originalClose = modal.close;
+  modal.close = () => { alive = false; originalClose(); };
+
+  renderTools();
+  renderToolDetail();
+
+  fetchDialogueHints()
+    .then((doc) => {
+      if (!alive) return;
+      hintsDoc = doc;
+      statusText.textContent = '已扫描本机常见日志目录；也可以手动粘贴路径。';
+      renderTools();
+      renderToolDetail();
+    })
+    .catch((error) => {
+      if (!alive) return;
+      statusText.textContent = `自动查找失败：${error.message}。仍可手动粘贴路径。`;
+    });
 }
 
 function openHelpModal() {

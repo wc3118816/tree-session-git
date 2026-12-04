@@ -46,15 +46,17 @@ AI 参与开发之后，项目的演化不再只由“某个人提交了什么�
 
 ### 安装版（推荐）
 
-- [SessionGit-Setup-0.1.0.exe](release/SessionGit-Setup-0.1.0.exe)：**Windows 安装程序**（约 148 MB）。
+- [SessionGit-Setup-0.1.0.exe](release/SessionGit-Setup-0.1.0.exe)：**Windows 安装程序**（约 152 MB）。
 - 双击安装包，在安装向导第一页可以选择任意安装目录。
 - 默认目录：如果存在 `D:` 盘，则使用 `D:\SessionGit`；否则使用 `%LOCALAPPDATA%\Programs\SessionGit`。不会默认装到 C 盘用户目录。
+- 安装程序直接解包应用文件到目标目录，**不使用系统 `%TEMP%`**。
 - 安装目录内容：
 
 ```text
-SessionGit.exe
-SessionGitData\      隐藏；运行时、设置、演示仓库副本、服务端日志
-unins000.exe         卸载程序
+SessionGit.exe       安装版启动器
+app\                 Electron 应用文件
+SessionGitData\      隐藏；用户数据、日志（首次启动时创建）
+Uninstall.exe        卸载程序
 ```
 
 - 安装程序会创建开始菜单快捷方式和桌面快捷方式（桌面快捷方式可在安装时取消）。
@@ -64,8 +66,8 @@ unins000.exe         卸载程序
 
 ### 便携版（绿色）
 
-- `release/SessionGit-Desktop-0.1.0.exe`：**单文件自解压启动器**，双击即可，适合直接分发（约 147 MB）。
-- `release/SessionGit-Desktop-0.1.0.zip`：绿色版压缩包，解压后双击里面的 `SessionGit.exe`（约 147 MB）。
+- `release/SessionGit-Desktop-0.1.0.exe`：**单文件自解压启动器**，双击即可，适合直接分发（约 151 MB）。
+- `release/SessionGit-Desktop-0.1.0.zip`：绿色版压缩包，解压后双击里面的 `SessionGit.exe`（约 151 MB）。
 
 便携版首次启动会显示解包进度，并优先在 exe 同目录创建隐藏目录：
 
@@ -104,12 +106,12 @@ SessionGit-Desktop-0.1.0.exe --repo "D:\code\my-project" --read-only
 
 ### 卸载 / 清理
 
-- 安装版：打开 **设置 → 应用 → 已安装的应用 → 年轮 SessionGit → 卸载**，或运行安装目录里的 `unins000.exe`。卸载会删除安装目录及 `SessionGitData`。
+- 安装版：打开 **设置 → 应用 → 已安装的应用 → 年轮 SessionGit → 卸载**，或运行安装目录里的 `Uninstall.exe`。卸载会删除安装目录及 `SessionGitData`。
 - 便携版：关闭应用后，删除单文件 exe 及其同目录的 `SessionGitData` 即可；如果曾回退到 LocalAppData，再删除 `%LOCALAPPDATA%\SessionGitDesktop`。直接运行绿色版 zip 时，再删除 `%APPDATA%\SessionGit`。
 
 ### 自行构建
 
-需要 Node.js 24+、Git 2.38+，以及 Windows 自带的 .NET Framework C# 编译器（用于生成单文件启动器）。安装版还需要 Inno Setup 6：
+需要 Node.js 24+、Git 2.38+，以及 Windows 自带的 .NET Framework C# 编译器：
 
 ```bash
 npm install
@@ -122,22 +124,22 @@ npm run build:desktop:setup
 
 - `release/SessionGit-Desktop-0.1.0.zip`：electron-builder 生成的绿色版；
 - `release/SessionGit-Desktop-0.1.0.exe`：嵌入绿色版 zip 的单文件启动器；
-- `release/SessionGit-Setup-0.1.0.exe`：Inno Setup 安装包，默认 `D:\SessionGit`（D 盘存在时），安装向导可自定义目录。
+- `release/SessionGit-Setup-0.1.0.exe`：不依赖 `%TEMP%` 的自定义安装程序，默认 `D:\SessionGit`（D 盘存在时），安装向导可自定义目录。
 
 也可以单独执行：
 
 ```bash
 npm run build:desktop:zip      # 只生成绿色版 zip
-npm run build:desktop:single   # 用已有 zip 编译单文件 exe
-npm run build:desktop:setup    # 用已有单文件 exe 编译安装包
+npm run build:desktop:single   # 用已有 zip 编译单文件便携版
+npm run build:desktop:setup    # 编译安装版启动器、卸载程序和安装包
 npm run build:desktop:dir      # 生成 release/win-unpacked 便于调试
 ```
 
 构建会：
 
 1. 用 electron-builder 把 Electron 运行时、`desktop/electron/`、`public/`、`lib/`、`server.mjs` 和完整演示仓库打包成绿色版；
-2. 用 .NET csc 把绿色版 zip 作为资源嵌入一个 `winexe` 启动器；
-3. 用 Inno Setup 把启动器封装成带目录选择、快捷方式和卸载项的安装包。
+2. 单文件便携版：用 .NET csc 把绿色版 zip 嵌入便携启动器；
+3. 安装版：编译独立安装启动器和卸载程序，把绿色版应用文件直接解包到目标目录，创建快捷方式，不使用系统 `%TEMP%`。
 
 构建产物 `release/`、`dist/`、`node_modules/` 和演示仓库 `demo-repo/` 都不进入 Git；需要时重新生成/构建即可。
 
@@ -255,6 +257,26 @@ node scripts/record-turn.mjs \
 
 > 如果你使用 Claude Code、Cursor、DeepSeek Harness 等工具，可以把自己会话导出成上述结构；后续可以在这个格式上增加自动适配器。
 
+### 在应用里导入对话
+
+左侧对话栏的 **导入对话** 会打开一个向导：
+
+- 选择 **DSH / DeepSeek Harness**、**Claude Code**、**Codex** 或 **其他 JSON**；
+- 年轮会扫描本机常见日志目录，列出候选路径；也可以手动粘贴完整路径；
+- 不知道路径时，点击 **复制 AI 查找提示词**，把提示词发给你正在使用的 AI，让它返回日志文件/目录路径；
+- 导入后，年轮会按时间把对话轮次映射到最接近的提交，并写入 `<repo>/.sessiongit/sessions.json`。
+
+已支持：
+
+| 工具 | 默认路径 | 说明 |
+| --- | --- | --- |
+| DSH | `%USERPROFILE%\.dsh\sessions\...` | 直接读取 `session.v*.jsonl.zstd`，支持自动匹配当前仓库 |
+| Claude Code | `%USERPROFILE%\.claude\projects\...` | 读取项目目录下的 `.jsonl` |
+| Codex | `%USERPROFILE%\.codex\sessions\...` | 读取 `.jsonl` 会话文件 |
+| 其他 | 手动路径 | 读取 `.sessiongit/sessions.json` 或 role/content JSON/JSONL |
+
+> DSH 的 zstd 日志需要 Node.js 24+ 或桌面版（Electron 内置 Node 24）。如果 Git 里只有提交、没有任何会话日志，年轮无法还原真实的提问和 AI 回复；只能显示提交时间线。
+
 ## 时间机是怎么保证安全的
 
 所有写操作都会先读取工作区状态；具有破坏性的操作要求工作区干净，或者在服务器端勾选“先自动贮藏”：
@@ -328,7 +350,6 @@ public/util.js          格式化、diff 解析与 DOM 工具
 
 ## 下一步
 
-- 从 DeepSeek Harness / Claude Code 等会话日志自动生成 `sessions.json`。
 - 在浏览器内做三方冲突合并与逐行选择。
 - 年轮导出的视频/截图，以及按目录聚焦。
 - 对超大仓库做增量历史加载。
